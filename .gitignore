@@ -1,0 +1,8 @@
+.DS_Store
+node_modules/
+vendor/
+.env
+*.log
+composer.lock
+.phpunit.result.cache
+*.zip
