@@ -1,5 +1,5 @@
 {
-	"name": "maxxed-ai/wordpress-role-auditor",
+	"name": "go2max/wordpress-role-auditor-lite",
 	"description": "WordPress Role Auditor - a read-only inventory of roles, sensitive capabilities and users.",
 	"license": "GPL-2.0-or-later",
 	"require-dev": {
