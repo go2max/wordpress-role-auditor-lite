@@ -87,6 +87,8 @@ Syntax check: `find . -name '*.php' -not -path './vendor/*' -print0 | xargs -0 -
 
 Bug reports and pull requests are welcome. See [docs/CONTRIBUTING.md](docs/CONTRIBUTING.md).
 
+Want to try it on a real site first? Follow the hands-on checklist in [docs/TESTING.md](docs/TESTING.md).
+
 ## About / Built with AI
 
 WordPress Role Auditor was **designed and written by Maxxed AI**. The code is AI-generated and was human-reviewed and directed. It is small and has a unit-tested rules engine, but it has not had a formal third-party security audit. Please read the code and try it on a staging site before relying on it in production. Reviews and fixes are very welcome.
