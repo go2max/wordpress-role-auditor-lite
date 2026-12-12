@@ -102,9 +102,10 @@ final class WordPress_Role_Auditor {
 	public static function scan() {
 		self::authorize( 'wra_scan' );
 		// Step 1: roles. Remember which ones hold sensitive capabilities.
-		$roles      = wp_roles()->roles;
-		$role_rows  = array();
-		$privileged = array();
+		$roles       = wp_roles()->roles;
+		$user_counts = count_users();
+		$role_rows   = array();
+		$privileged  = array();
 		foreach ( $roles as $slug => $role ) {
 			$sensitive = WRA_Rules::enabled( $role['capabilities'] ?? array() );
 			if ( $sensitive ) {
@@ -114,15 +115,18 @@ final class WordPress_Role_Auditor {
 				'slug'             => $slug,
 				'name'             => translate_user_role( $role['name'] ),
 				'capability_count' => count( array_filter( $role['capabilities'] ?? array() ) ),
+				'user_count'       => (int) ( $user_counts['avail_roles'][ $slug ] ?? 0 ),
 				'sensitive'        => implode( ', ', $sensitive ),
 			);
 		}
-		// Step 2: users, oldest account first, capped at USER_LIMIT.
-		$users     = get_users( array( 'number' => self::USER_LIMIT, 'orderby' => 'ID', 'order' => 'ASC', 'fields' => array( 'ID', 'user_login', 'user_email' ) ) );
-		$user_rows = array();
+		// Step 2: users, oldest account first, capped at USER_LIMIT. We ask for
+		// one extra account so a site with exactly USER_LIMIT users is not
+		// reported as truncated.
+		$users                = get_users( array( 'number' => self::USER_LIMIT + 1, 'orderby' => 'ID', 'order' => 'ASC' ) );
+		list( $users, $truncated ) = WRA_Rules::apply_limit( $users, self::USER_LIMIT );
+		$user_rows            = array();
 		foreach ( $users as $user ) {
-			$full     = get_userdata( $user->ID );
-			$assigned = is_object( $full ) ? array_values( $full->roles ) : array();
+			$assigned    = array_values( (array) $user->roles );
 			$user_rows[] = array(
 				'id'     => (int) $user->ID,
 				'login'  => $user->user_login,
@@ -132,14 +136,15 @@ final class WordPress_Role_Auditor {
 			);
 		}
 		// Step 3: cache the report for one hour (it is never stored permanently).
-		// 'truncated' is true when we hit the cap, so the page can warn about it.
+		// 'truncated' is true when there were more users than the cap, so the
+		// page can warn about it.
 		set_transient(
 			self::key(),
 			array(
 				'created'   => time(),
 				'roles'     => $role_rows,
 				'users'     => $user_rows,
-				'truncated' => count( $users ) === self::USER_LIMIT,
+				'truncated' => $truncated,
 			),
 			HOUR_IN_SECONDS
 		);
@@ -156,21 +161,33 @@ final class WordPress_Role_Auditor {
 		self::authorize( 'wra_export' );
 		$data = get_transient( self::key() );
 		if ( ! is_array( $data ) ) {
-			wp_die( 'Run a fresh audit first.' );
+			wp_die( esc_html__( 'Run a fresh audit first.', 'wordpress-role-auditor' ) );
 		}
 		nocache_headers();
 		header( 'Content-Type: text/csv; charset=utf-8' );
 		header( 'Content-Disposition: attachment; filename=wordpress-role-audit-' . gmdate( 'Y-m-d-His' ) . '.csv' );
 		$out = fopen( 'php://output', 'w' );
-		fputcsv( $out, array( 'Record', 'ID or slug', 'Name or login', 'Email or capability count', 'Roles or sensitive capabilities', 'Signal' ) );
+		self::csv_row( $out, array( 'Record', 'ID or slug', 'Name or login', 'Email or capability count', 'Roles or sensitive capabilities', 'Signal' ) );
 		foreach ( $data['roles'] as $row ) {
-			fputcsv( $out, array( 'role', $row['slug'], $row['name'], $row['capability_count'], $row['sensitive'], $row['sensitive'] ? 'privileged' : 'standard' ) );
+			self::csv_row( $out, array( 'role', $row['slug'], $row['name'], $row['capability_count'], $row['sensitive'], $row['sensitive'] ? 'privileged' : 'standard' ) );
 		}
 		foreach ( $data['users'] as $row ) {
-			fputcsv( $out, array( 'user', $row['id'], $row['login'], $row['email'], $row['roles'], $row['signal'] ) );
+			self::csv_row( $out, array( 'user', $row['id'], $row['login'], $row['email'], $row['roles'], $row['signal'] ) );
 		}
 		fclose( $out );
 		exit;
+	}
+
+	/**
+	 * Write one CSV row with every cell neutralised against spreadsheet
+	 * formula injection (see WRA_Rules::csv_cell()). The empty escape
+	 * character gives standard RFC 4180 quoting (quotes are always doubled).
+	 *
+	 * @param resource $out    Output stream.
+	 * @param array    $fields Cell values.
+	 */
+	private static function csv_row( $out, array $fields ) {
+		fputcsv( $out, array_map( array( 'WRA_Rules', 'csv_cell' ), $fields ), ',', '"', '' );
 	}
 
 	/**
@@ -196,26 +213,57 @@ final class WordPress_Role_Auditor {
 		}
 		// The cached report from the last audit (false if none or expired).
 		$data = get_transient( self::key() );
-		echo '<div class="wrap wra-wrap"><h1>WordPress Role Auditor</h1><p>Read-only inventory. Sensitive capabilities may be intentional; review every role and account before changing access.</p><form class="wra-panel" method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '"><input type="hidden" name="action" value="wra_scan">';
+		echo '<div class="wrap wra-wrap"><h1>' . esc_html__( 'WordPress Role Auditor', 'wordpress-role-auditor' ) . '</h1>';
+		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- display-only flag set by our own redirect.
+		if ( isset( $_GET['wra_notice'] ) && 'scanned' === $_GET['wra_notice'] && is_array( $data ) ) {
+			echo '<div class="notice notice-success is-dismissible"><p>' . esc_html__( 'Audit complete.', 'wordpress-role-auditor' ) . '</p></div>';
+		}
+		echo '<p>' . esc_html__( 'Read-only inventory. Sensitive capabilities may be intentional; review every role and account before changing access.', 'wordpress-role-auditor' ) . '</p>';
+		echo '<form class="wra-panel" method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '"><input type="hidden" name="action" value="wra_scan">';
 		wp_nonce_field( 'wra_scan' );
-		submit_button( 'Build role and user inventory', 'primary', 'submit', false );
+		submit_button( __( 'Build role and user inventory', 'wordpress-role-auditor' ), 'primary', 'submit', false );
 		echo '</form>';
 
 		if ( is_array( $data ) ) {
-			echo '<section class="wra-panel"><form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '"><input type="hidden" name="action" value="wra_export">';
-			wp_nonce_field( 'wra_export' );
-			submit_button( 'Export CSV', 'secondary', 'submit', false );
-			echo '</form><h2>Roles</h2><table class="widefat striped"><thead><tr><th>Role</th><th>Enabled capabilities</th><th>Sensitive capabilities</th></tr></thead><tbody>';
-			foreach ( $data['roles'] as $row ) {
-				echo '<tr><td>' . esc_html( $row['name'] ) . '<br><code>' . esc_html( $row['slug'] ) . '</code></td><td>' . esc_html( $row['capability_count'] ) . '</td><td>' . esc_html( $row['sensitive'] ?: 'None detected' ) . '</td></tr>';
-			}
-			echo '</tbody></table><h2>Users</h2>';
-			if ( ! empty( $data['truncated'] ) ) {
-				echo '<p class="notice notice-warning">The user inventory reached the 500-account safety limit.</p>';
-			}
-			echo '<table class="widefat striped"><thead><tr><th>Account</th><th>Roles</th><th>Signal</th></tr></thead><tbody>';
+			$flagged = 0;
 			foreach ( $data['users'] as $row ) {
-				echo '<tr><td>' . esc_html( $row['login'] ) . '<br>' . esc_html( $row['email'] ) . '</td><td>' . esc_html( $row['roles'] ?: 'None' ) . '</td><td>' . esc_html( $row['signal'] ) . '</td></tr>';
+				if ( 'standard' !== $row['signal'] ) {
+					$flagged++;
+				}
+			}
+			echo '<section class="wra-panel"><div class="wra-toolbar"><p class="wra-summary">';
+			printf(
+				/* translators: 1: number of roles, 2: number of users, 3: number of users to review, 4: human time difference. */
+				esc_html__( '%1$d roles, %2$d users, %3$d accounts flagged for review. Built %4$s ago.', 'wordpress-role-auditor' ),
+				count( $data['roles'] ),
+				count( $data['users'] ),
+				(int) $flagged,
+				esc_html( human_time_diff( (int) $data['created'] ) )
+			);
+			echo '</p><form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '"><input type="hidden" name="action" value="wra_export">';
+			wp_nonce_field( 'wra_export' );
+			submit_button( __( 'Export CSV', 'wordpress-role-auditor' ), 'secondary', 'submit', false );
+			echo '</form></div>';
+			echo '<h2>' . esc_html__( 'Roles', 'wordpress-role-auditor' ) . '</h2><table class="widefat striped"><thead><tr><th>' . esc_html__( 'Role', 'wordpress-role-auditor' ) . '</th><th>' . esc_html__( 'Users', 'wordpress-role-auditor' ) . '</th><th>' . esc_html__( 'Enabled capabilities', 'wordpress-role-auditor' ) . '</th><th>' . esc_html__( 'Sensitive capabilities', 'wordpress-role-auditor' ) . '</th></tr></thead><tbody>';
+			foreach ( $data['roles'] as $row ) {
+				echo '<tr><td>' . esc_html( $row['name'] ) . '<br><code>' . esc_html( $row['slug'] ) . '</code></td><td>' . esc_html( (string) ( $row['user_count'] ?? '' ) ) . '</td><td>' . esc_html( (string) $row['capability_count'] ) . '</td><td>';
+				if ( $row['sensitive'] ) {
+					foreach ( explode( ', ', $row['sensitive'] ) as $cap ) {
+						echo '<code class="wra-cap">' . esc_html( $cap ) . '</code> ';
+					}
+				} else {
+					echo '<span class="wra-muted">' . esc_html__( 'None detected', 'wordpress-role-auditor' ) . '</span>';
+				}
+				echo '</td></tr>';
+			}
+			echo '</tbody></table><h2>' . esc_html__( 'Users', 'wordpress-role-auditor' ) . '</h2>';
+			if ( ! empty( $data['truncated'] ) ) {
+				/* translators: %d: maximum number of users scanned. */
+				echo '<div class="notice notice-warning inline"><p>' . esc_html( sprintf( __( 'The user inventory reached the %d-account safety limit; later accounts were not scanned.', 'wordpress-role-auditor' ), self::USER_LIMIT ) ) . '</p></div>';
+			}
+			echo '<table class="widefat striped"><thead><tr><th>' . esc_html__( 'Account', 'wordpress-role-auditor' ) . '</th><th>' . esc_html__( 'Roles', 'wordpress-role-auditor' ) . '</th><th>' . esc_html__( 'Signal', 'wordpress-role-auditor' ) . '</th></tr></thead><tbody>';
+			foreach ( $data['users'] as $row ) {
+				echo '<tr><td>' . esc_html( $row['login'] ) . '<br><span class="wra-muted">' . esc_html( $row['email'] ) . '</span></td><td>' . esc_html( $row['roles'] ? $row['roles'] : __( 'None', 'wordpress-role-auditor' ) ) . '</td><td><span class="wra-signal wra-signal-' . esc_attr( $row['signal'] ) . '">' . esc_html( $row['signal'] ) . '</span></td></tr>';
 			}
 			echo '</tbody></table></section>';
 		}

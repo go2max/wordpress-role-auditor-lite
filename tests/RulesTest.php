@@ -36,4 +36,33 @@ final class RulesTest extends TestCase {
 			WRA_Rules::user_signal( array( 'administrator', 'shop_manager' ), array( 'administrator', 'shop_manager' ) )
 		);
 	}
+
+	public function test_user_signal_one_privileged_among_several_roles_is_privileged() {
+		$this->assertSame( 'privileged', WRA_Rules::user_signal( array( 'editor', 'administrator' ), array( 'administrator' ) ) );
+	}
+
+	public function test_csv_cell_neutralises_formula_prefixes() {
+		foreach ( array( '=HYPERLINK("http://x")', '+1', '-2+3', '@SUM(A1)', "\tcmd", "\rcmd" ) as $value ) {
+			$this->assertSame( "'" . $value, WRA_Rules::csv_cell( $value ) );
+		}
+	}
+
+	public function test_csv_cell_leaves_normal_values_alone() {
+		$this->assertSame( 'maria.chen', WRA_Rules::csv_cell( 'maria.chen' ) );
+		$this->assertSame( 'a=b', WRA_Rules::csv_cell( 'a=b' ) );
+		$this->assertSame( '', WRA_Rules::csv_cell( '' ) );
+		$this->assertSame( '12', WRA_Rules::csv_cell( 12 ) );
+	}
+
+	public function test_apply_limit_exactly_at_limit_is_not_truncated() {
+		$this->assertSame( array( array( 1, 2, 3 ), false ), WRA_Rules::apply_limit( array( 1, 2, 3 ), 3 ) );
+	}
+
+	public function test_apply_limit_over_limit_is_truncated() {
+		$this->assertSame( array( array( 1, 2, 3 ), true ), WRA_Rules::apply_limit( array( 1, 2, 3, 4 ), 3 ) );
+	}
+
+	public function test_apply_limit_under_limit() {
+		$this->assertSame( array( array( 1 ), false ), WRA_Rules::apply_limit( array( 1 ), 3 ) );
+	}
 }

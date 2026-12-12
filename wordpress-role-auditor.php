@@ -1,8 +1,9 @@
 <?php
 /**
  * Plugin Name:       WordPress Role Auditor
+ * Plugin URI:        https://github.com/go2max/wordpress-role-auditor-lite
  * Description:       Build a read-only inventory of roles, sensitive capabilities, and assigned users.
- * Version:           1.1.0
+ * Version:           1.2.0
  * Author:            Maxxed AI
  * License:           GPL-2.0-or-later
  * License URI:       https://www.gnu.org/licenses/gpl-2.0.html
@@ -26,7 +27,7 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 
 // The plugin's version. Also used as the CSS "cache buster" so browsers fetch
 // fresh styles after an update.
-define( 'WRA_VERSION', '1.1.0' );
+define( 'WRA_VERSION', '1.2.0' );
 
 // Absolute filesystem path to this plugin folder (with trailing slash).
 define( 'WRA_DIR', plugin_dir_path( __FILE__ ) );
