@@ -65,4 +65,37 @@ final class WRA_Rules {
 		}
 		return $matches ? 'privileged' : 'standard';
 	}
+
+	/**
+	 * Make a value safe to put in a CSV cell that may be opened in a
+	 * spreadsheet. Values starting with =, +, -, @, tab or carriage return can
+	 * be run as formulas by Excel, LibreOffice and Google Sheets ("CSV
+	 * injection"), and user logins/emails are attacker-controllable on sites
+	 * with open registration. Such values are prefixed with a single quote so
+	 * they are shown as plain text.
+	 *
+	 * @param mixed $value Cell value.
+	 * @return string
+	 */
+	public static function csv_cell( $value ) {
+		$value = (string) $value;
+		if ( '' !== $value && false !== strpos( "=+-@\t\r", $value[0] ) ) {
+			return "'" . $value;
+		}
+		return $value;
+	}
+
+	/**
+	 * Apply the user safety limit to a list that was fetched with one extra
+	 * item (limit + 1), so we can tell "exactly at the limit" apart from
+	 * "there are more".
+	 *
+	 * @param array $items Items, fetched with a limit of $limit + 1.
+	 * @param int   $limit Maximum number of items to keep.
+	 * @return array{0: array, 1: bool} The kept items and whether any were cut off.
+	 */
+	public static function apply_limit( array $items, $limit ) {
+		$items = array_values( $items );
+		return array( array_slice( $items, 0, $limit ), count( $items ) > $limit );
+	}
 }

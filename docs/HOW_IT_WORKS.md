@@ -26,10 +26,10 @@ Two classes keep a clear split:
 
 1. **Scan.** The button posts to `admin-post.php?action=wra_scan` with nonce `wra_scan`. `scan()` checks `manage_options` and the nonce.
 2. Roles come from `wp_roles()->roles`. Each role's capability map goes through `WRA_Rules::enabled()`; roles with any match become the "privileged" list.
-3. Users come from `get_users()` (limit 500, ordered by ID ascending). For each, `get_userdata()` gives the role slugs, and `WRA_Rules::user_signal()` labels them.
+3. Users come from `get_users()` (ordered by ID ascending, fetching 501 so `WRA_Rules::apply_limit()` can tell "exactly 500" from "more than 500"). Each user's role slugs are labelled by `WRA_Rules::user_signal()`. Per-role user counts come from `count_users()`.
 4. The report array (`created`, `roles`, `users`, `truncated`) is saved with `set_transient( 'wra_results_<user id>', ..., HOUR_IN_SECONDS )`.
 5. The browser is redirected to `tools.php?page=wordpress-role-auditor`, where `render()` reads the transient and prints tables.
-6. **Export.** `export()` (action `wra_export`, nonce `wra_export`) reads the same transient and streams CSV via `php://output`.
+6. **Export.** `export()` (action `wra_export`, nonce `wra_export`) reads the same transient and streams CSV via `php://output`. Every cell passes through `WRA_Rules::csv_cell()`, which prefixes values starting with `=`, `+`, `-`, `@`, tab or carriage return with `'` so spreadsheets do not run them as formulas.
 
 ## Options, hooks and storage
 

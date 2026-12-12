@@ -1,3 +1,11 @@
 .wra-wrap .wra-panel{background:#fff;border:1px solid #dcdcde;padding:16px;margin:16px 0;max-width:900px}
 .wra-wrap table{margin-top:8px}
 .wra-wrap .wra-about h3{margin-top:1.5em}
+.wra-wrap .wra-toolbar{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.wra-wrap .wra-summary{margin:0;font-size:14px}
+.wra-wrap .wra-muted{color:#646970}
+.wra-wrap .wra-cap{display:inline-block;margin:0 4px 4px 0;font-size:12px}
+.wra-wrap .wra-signal{display:inline-block;padding:2px 8px;border-radius:10px;font-size:12px;font-weight:600;background:#f0f0f1;color:#3c434a}
+.wra-wrap .wra-signal-privileged{background:#fcf9e8;color:#614a00;border:1px solid #dba617}
+.wra-wrap .wra-signal-multiple-privileged-roles{background:#fcf0f1;color:#8a2424;border:1px solid #d63638}
+.wra-wrap .wra-signal-no-role{background:#f0f6fc;color:#0a4b78;border:1px solid #72aee6}

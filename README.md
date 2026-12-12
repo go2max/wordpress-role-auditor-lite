@@ -1,98 +1,100 @@
 # WordPress Role Auditor
 
-A friendly, **read-only** WordPress plugin that shows you who can do what on your site. It lists every role, flags the powerful ("sensitive") capabilities each role has, and labels user accounts that deserve a second look. It never changes anything.
+[![CI](https://github.com/go2max/wordpress-role-auditor-lite/actions/workflows/ci.yml/badge.svg)](https://github.com/go2max/wordpress-role-auditor-lite/actions/workflows/ci.yml)
+[![License: GPL v2+](https://img.shields.io/badge/license-GPL--2.0--or--later-blue.svg)](LICENSE)
+[![PHP 7.4+](https://img.shields.io/badge/PHP-7.4%2B-777bb4.svg)](wordpress-role-auditor.php)
+[![WordPress 6.2+](https://img.shields.io/badge/WordPress-6.2%2B-21759b.svg)](readme.txt)
 
-## Why this exists
+**See who can do what on your WordPress site.** A read-only audit of every role, the powerful capabilities each one holds, and the user accounts that deserve a second look, exportable to CSV. It never changes anything.
 
-Over time, WordPress sites collect roles and users: a contractor who became an administrator "just for a day", a plugin that added its own role, an account with no role at all. Reviewing that by hand through the dashboard is slow. Role Auditor builds one tidy inventory you can read, share, or export to CSV, so you can decide what to tighten up, using whatever tool you prefer for the actual changes.
+![Role Auditor report: roles with user counts and sensitive capabilities](assets/screenshots/role-auditor-overview.png)
+
+<sub>Real screenshot: WordPress 7.2 on PHP 8.3 (WordPress Playground) with demo roles and users.</sub>
 
 ## Features
 
-- Inventory of all roles with the number of enabled capabilities.
-- Highlights nine sensitive capabilities per role: `manage_options`, `edit_users`, `create_users`, `delete_users`, `install_plugins`, `update_plugins`, `delete_plugins`, `update_core`, `unfiltered_html`.
-- Lists up to 500 users with their roles and a review label: `standard`, `privileged`, `multiple-privileged-roles` or `no-role`.
-- One-click CSV export of the latest audit.
-- Read-only by design: no role, capability or user is ever edited.
-- Admin-only (`manage_options`), nonce-protected, all output escaped.
-- Clean, non-destructive uninstall.
+- **Role inventory**: every role with its user count, number of enabled capabilities, and which of nine sensitive capabilities it holds (`manage_options`, `edit_users`, `create_users`, `delete_users`, `install_plugins`, `update_plugins`, `delete_plugins`, `update_core`, `unfiltered_html`).
+- **User review signals**: up to 500 accounts, each labelled `standard`, `privileged`, `multiple-privileged-roles` or `no-role`.
+- **CSV export** of the latest audit, with spreadsheet-formula (CSV injection) protection.
+- **Read-only by design**: no role, capability or user is ever edited.
+- **Locked down**: admin-only (`manage_options`), nonce-protected forms, all output escaped, no external requests.
+- **Clean uninstall**: removes only its own one-hour cache.
 
-## Quick start
-
-1. Copy this folder to `wp-content/plugins/wordpress-role-auditor/` (or zip it and use Plugins > Add New > Upload Plugin).
-2. Activate **WordPress Role Auditor**.
-3. Go to **Tools > Role Auditor** and click **Build role and user inventory**.
+<table>
+  <tr>
+    <td><img src="assets/screenshots/users-signals.png" alt="Users table with colour-coded review signals"></td>
+    <td><img src="assets/screenshots/roles-sensitive-capabilities.png" alt="Roles table listing sensitive capabilities per role"></td>
+  </tr>
+  <tr>
+    <td align="center">Accounts with review signals</td>
+    <td align="center">Sensitive capabilities per role</td>
+  </tr>
+</table>
 
 ## Installation
 
-See [docs/INSTALLATION.md](docs/INSTALLATION.md). Requires WordPress 6.2+ and PHP 7.4+.
+**From a ZIP (recommended)**
 
-## Usage walkthrough
+1. Download the latest `wordpress-role-auditor` ZIP from the [CI artifacts](https://github.com/go2max/wordpress-role-auditor-lite/actions/workflows/ci.yml) (open the most recent green run on `main`; GitHub sign-in required), or build it yourself (below).
+2. In WordPress go to **Plugins > Add New > Upload Plugin**, choose the ZIP, then **Install Now** and **Activate**.
 
-1. Open **Tools > Role Auditor**.
-2. Click **Build role and user inventory**. The page reloads with results.
-3. In the **Roles** table, check the "Sensitive capabilities" column. Anything other than the roles you expect (usually just Administrator) is worth investigating.
-4. In the **Users** table, look at the **Signal** column:
-   - `standard`: none of the user's roles hold sensitive capabilities.
+**From source**
+
+```bash
+git clone https://github.com/go2max/wordpress-role-auditor-lite.git
+cd wordpress-role-auditor-lite
+# Either copy the folder into wp-content/plugins/wordpress-role-auditor/ ...
+# ... or build a clean, installable ZIP (dev files are excluded via .gitattributes):
+git archive --format=zip --prefix=wordpress-role-auditor/ -o wordpress-role-auditor.zip HEAD
+```
+
+More options: [docs/INSTALLATION.md](docs/INSTALLATION.md).
+
+## Usage
+
+1. Open **Tools > Role Auditor** and click **Build role and user inventory**.
+2. **Roles**: anything other than the roles you expect (usually just Administrator) holding sensitive capabilities is worth investigating.
+3. **Users**: review the **Signal** column.
    - `privileged`: one role with sensitive capabilities.
-   - `multiple-privileged-roles`: two or more such roles. Check that this is intended.
+   - `multiple-privileged-roles`: two or more such roles. Check this is intended.
    - `no-role`: the account has no role. Often a leftover.
-5. Click **Export CSV** to download the same data for a spreadsheet or a review meeting.
-6. Make any changes using your usual tools. Re-run the audit afterwards to confirm.
+4. Click **Export CSV** for a spreadsheet or review meeting. Make changes with your usual tools, then re-run the audit.
 
-Signals are prompts for human review, not verdicts. Plenty of sensitive access is perfectly intentional.
-
-More detail: [docs/USER_GUIDE.md](docs/USER_GUIDE.md).
-
-## How it works (short version)
-
-Clicking the button sends a nonce-protected form to `admin-post.php`. The plugin reads `wp_roles()`, asks `WRA_Rules::enabled()` which sensitive capabilities each role holds, then reads up to 500 users and labels each with `WRA_Rules::user_signal()`. The result is saved in a per-admin transient for one hour and shown on the page; export re-formats that cached copy as CSV. Full tour: [docs/HOW_IT_WORKS.md](docs/HOW_IT_WORKS.md).
-
-## Privacy and safety
-
-**Reads:** role names, slugs and capability maps; user IDs, logins, emails and role assignments (up to 500 accounts).
-**Writes:** only a temporary, per-admin cache (transient `wra_results_<user id>`, expires after one hour). Removed on uninstall.
-**Never:** modifies roles, capabilities or users; sends data to any external service; creates custom database tables; runs for non-administrators.
-
-CSV files contain user emails, so handle downloads according to your own data policies.
-
-## Limitations
-
-- Only the first 500 users (by ID) are scanned; the page warns when the limit is hit.
-- The list of sensitive capabilities is fixed in code (`WRA_Rules::sensitive()`), not configurable in the UI.
-- It checks role capabilities, not per-user capability overrides or capabilities granted by other plugins at runtime.
-- Multisite super-admin status is not examined.
-- Strings are wrapped for translation but no translation files ship yet.
+Signals are prompts for human review, not verdicts. Full guide: [docs/USER_GUIDE.md](docs/USER_GUIDE.md). How it works: [docs/HOW_IT_WORKS.md](docs/HOW_IT_WORKS.md).
 
 ## FAQ
 
-Short answers live in [docs/FAQ.md](docs/FAQ.md). For example: *Will it change my roles?* No. *Is my data sent anywhere?* No.
+**Will it change my roles or users?** No. It only reads. The one thing it writes is a per-admin cached report (transient `wra_results_<user id>`) that expires after an hour.
 
-## Running the tests
+**Is any data sent anywhere?** No. Nothing leaves your server. The CSV contains user emails, so handle downloads under your own data policy.
 
-Plain PHP, no WordPress needed:
+**Why only 500 users?** A safety bound so large sites can't run out of memory or time out. The page tells you when there were more.
+
+**Does it see per-user capability grants or multisite super admins?** No. It audits role capabilities only. More answers in [docs/FAQ.md](docs/FAQ.md).
+
+## Requirements
+
+- WordPress 6.2 or newer (tested up to 7.2)
+- PHP 7.4 or newer (CI runs 7.4, 8.1 and 8.3)
+- An administrator account (`manage_options`)
+
+## Development
 
 ```bash
-php tests/run-plain.php
+composer install
+vendor/bin/phpunit            # unit tests for the rules engine
+php tests/run-plain.php       # same tests, no Composer needed
+composer lint                 # php -l on every PHP file
 ```
 
-With PHPUnit (9.6) installed (`composer install`):
-
-```bash
-vendor/bin/phpunit
-```
-
-Syntax check: `find . -name '*.php' -not -path './vendor/*' -print0 | xargs -0 -n1 php -l`
+A hands-on checklist for trying it on a real (staging) site is in [docs/TESTING.md](docs/TESTING.md).
 
 ## Contributing
 
-Bug reports and pull requests are welcome. See [docs/CONTRIBUTING.md](docs/CONTRIBUTING.md).
+Issues and pull requests are welcome. Keep the plugin read-only, put pure logic in `WRA_Rules` with tests, and escape all output. See [docs/CONTRIBUTING.md](docs/CONTRIBUTING.md). Changes are listed in [docs/CHANGELOG.md](docs/CHANGELOG.md).
 
-Want to try it on a real site first? Follow the hands-on checklist in [docs/TESTING.md](docs/TESTING.md).
-
-## About / Built with AI
-
-WordPress Role Auditor was **designed and written by Maxxed AI**. The code is AI-generated and was human-reviewed and directed. It is small and has a unit-tested rules engine, but it has not had a formal third-party security audit. Please read the code and try it on a staging site before relying on it in production. Reviews and fixes are very welcome.
+> Built with AI assistance and human review; please try it on a staging site before production.
 
 ## License
 
-GPL-2.0-or-later. See [LICENSE](LICENSE).
+[GPL-2.0-or-later](LICENSE).

@@ -37,6 +37,8 @@ At most 500 users are read per audit (lowest IDs first). If the cap is reached, 
 
 Click **Export CSV** after an audit. The file has one row per role and one per user, with columns: Record, ID or slug, Name or login, Email or capability count, Roles or sensitive capabilities, Signal. It re-uses the cached report, so if it has expired (after one hour) run a fresh audit first.
 
+Values that a spreadsheet could treat as a formula (starting with `=`, `+`, `-` or `@`) are prefixed with a `'` so they open as plain text.
+
 Remember the CSV contains email addresses.
 
 ## Making changes
